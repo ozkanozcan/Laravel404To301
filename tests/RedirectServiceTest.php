@@ -85,14 +85,14 @@ class RedirectServiceTest extends TestCase
             'redirect_code' => 301, 'is_active' => true,
         ]);
 
-        // First call — cache miss, reads from DB
+        // First call - cache miss, reads from DB
         $first = $this->service()->findRedirect('/cached');
         $this->assertNotNull($first);
 
         // Delete the DB record to prove second call uses cache
         Redirect::where('from_url', '/cached')->delete();
 
-        // Second call — should return cached result despite DB deletion
+        // Second call - should return cached result despite DB deletion
         $second = $this->service()->findRedirect('/cached');
         $this->assertNotNull($second);
         $this->assertSame('/target', $second->to_url);
@@ -102,7 +102,7 @@ class RedirectServiceTest extends TestCase
     {
         $this->app['config']->set('redirect404.cache_ttl', 60);
 
-        // First call — cache miss
+        // First call - cache miss
         $first = $this->service()->findRedirect('/will-miss');
         $this->assertNull($first);
 
@@ -112,9 +112,10 @@ class RedirectServiceTest extends TestCase
             'redirect_code' => 301, 'is_active' => true,
         ]);
 
-        // Second call — should still return null (cached miss)
+        // Creating the rule invalidates the cached miss (model event)
         $second = $this->service()->findRedirect('/will-miss');
-        $this->assertNull($second);
+        $this->assertNotNull($second);
+        $this->assertSame('/now-exists', $second->to_url);
     }
 
     public function test_forget_cache_clears_single_url(): void

@@ -41,7 +41,7 @@ return [
     |--------------------------------------------------------------------------
     |
     | When true, every 404 that has no matching redirect rule will be recorded
-    | in the `missing_urls` table (with upsert — hit_count increments on repeat).
+    | in the `missing_urls` table (with upsert - hit_count increments on repeat).
     | You can use `php artisan redirect:missing` to inspect these records.
     |
     */
@@ -53,7 +53,7 @@ return [
     |--------------------------------------------------------------------------
     |
     | The HTTP status code used for redirects when a rule does not specify one.
-    | Recommended: 301 (Permanent) for SEO, 302 (Temporary) for testing.
+    | Allowed: 301, 302, 303, 307, 308. Recommended: 301 for SEO, 302 for testing.
     |
     */
     'default_code' => env('REDIRECT_404_DEFAULT_CODE', 301),
@@ -63,8 +63,8 @@ return [
     | Ignore Patterns
     |--------------------------------------------------------------------------
     |
-    | Requests matching these patterns will be silently ignored — no redirect
-    | lookup and no logging. Use fnmatch() glob patterns.
+    | Requests matching these patterns will be silently ignored - no redirect
+    | lookup and no logging. Use fnmatch() glob patterns (case-insensitive).
     |
     | This prevents noise from browser auto-requests for static assets.
     |
@@ -112,6 +112,30 @@ return [
     |
     */
     'cache_prefix' => env('REDIRECT_404_CACHE_PREFIX', 'redirect404'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Maximum Missing URL Rows
+    |--------------------------------------------------------------------------
+    |
+    | The `missing_urls` table is capped at this many rows. When it grows past
+    | the limit, the rows with the fewest hits (then the oldest) are deleted.
+    | Set to 0 for no limit. `php artisan redirect:prune-missing` enforces the
+    | limit too.
+    |
+    */
+    'max_missing_urls' => env('REDIRECT_404_MAX_MISSING_URLS', 10000),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Prune Lottery
+    |--------------------------------------------------------------------------
+    |
+    | To keep requests cheap the limit above is checked on about one in this
+    | many recorded 404s (1 = every time, 0 = never automatically).
+    |
+    */
+    'prune_lottery' => env('REDIRECT_404_PRUNE_LOTTERY', 100),
 
     /*
     |--------------------------------------------------------------------------

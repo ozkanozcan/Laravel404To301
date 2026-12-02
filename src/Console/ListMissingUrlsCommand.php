@@ -43,8 +43,8 @@ class ListMissingUrlsCommand extends Command
             $records->map(fn ($r) => [
                 $r->url,
                 $r->hit_count,
-                $r->referer ? (strlen($r->referer) > 60 ? substr($r->referer, 0, 57) . '...' : $r->referer) : '—',
-                $r->last_seen_at?->diffForHumans() ?? '—',
+                $r->referer ? (strlen($r->referer) > 60 ? substr($r->referer, 0, 57) . '...' : $r->referer) : '-',
+                $r->last_seen_at?->diffForHumans() ?? '-',
             ])
         );
 

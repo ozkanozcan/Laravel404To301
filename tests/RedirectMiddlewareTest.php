@@ -88,7 +88,7 @@ class RedirectMiddlewareTest extends TestCase
             'redirect_code' => 301, 'is_active' => true,
         ]);
 
-        // Simulate a 200 response — middleware should NOT redirect
+        // Simulate a 200 response - middleware should NOT redirect
         $response = $this->middleware()->handle($this->make404('/some-page'), $this->makeNext(200));
 
         $this->assertSame(200, $response->getStatusCode());
@@ -138,7 +138,7 @@ class RedirectMiddlewareTest extends TestCase
 
         $response = $this->middleware()->handle($this->make404('/style.css'), $this->makeNext(404));
 
-        // Should pass through — CSS files are ignored
+        // Should pass through - CSS files are ignored
         $this->assertSame(404, $response->getStatusCode());
     }
 

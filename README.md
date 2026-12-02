@@ -6,6 +6,8 @@
 [![Laravel Version](https://img.shields.io/badge/laravel-10--13-red)](https://laravel.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
+> A community package, not an official Laravel package.
+
 An automated 404 URL redirect manager and missing URL logger package for **Laravel 10, 11, 12, and 13**.  
 Manage 301/302 redirects dynamically via database rules, cache lookups for high performance, and automatically record unhandled 404 requests to database or log channels.
 
@@ -97,10 +99,33 @@ return [
         '*.gif', '*.svg', '*.webp', '*.woff2', '/favicon*', '/robots.txt',
     ],
 
-    // Cache TTL in seconds (0 = disabled)
+    // Cache TTL in seconds (0 = disabled). Entries keep a fixed expiry from the first store.
     'cache_ttl' => env('REDIRECT_404_CACHE_TTL', 3600),
+
+    // Maximum rows kept in `missing_urls` (0 = unlimited). When exceeded, the rows with the
+    // fewest hits (then the oldest) are deleted.
+    'max_missing_urls' => env('REDIRECT_404_MAX_MISSING_URLS', 10000),
+
+    // The limit is checked on about 1 in N recorded 404s (1 = always, 0 = never automatically).
+    // `php artisan redirect:prune-missing` always enforces it.
+    'prune_lottery' => env('REDIRECT_404_PRUNE_LOTTERY', 100),
 ];
 ```
+
+### Rule validation
+
+Rules are validated whenever they are saved through the `Redirect` model (and by `redirect:sync`); an
+`InvalidRedirectException` is thrown for:
+
+- targets that are not a relative path or an `http`/`https` URL (`javascript:`, `data:` and other schemes);
+- redirect codes other than `301`, `302`, `303`, `307`, `308`;
+- circular rules and redirect loops. Paths are compared without trailing slash and query string, and chains
+  such as `/a -> /b -> /c -> /a` against the existing active rules are detected.
+
+Only `GET` and `HEAD` requests are redirected and logged; other methods pass through untouched.
+Ignore patterns are matched case-insensitively. Rule changes made through the model (create, update, delete)
+clear the cache entry automatically; after bulk query-builder updates call `Redirect404::flushCache()`, which only
+affects this package's cache entries, not the whole application cache.
 
 ---
 
@@ -156,6 +181,11 @@ php artisan redirect:sync path/to/redirects.csv
 php artisan redirect:sync path/to/redirects.json --dry-run
 ```
 
+The whole file is validated first and nothing is written if a row is invalid (use `--skip-errors` to import the
+valid rows and report the others; the exit code is then 0). Blank `redirect_code` defaults to the configured
+default (301), blank `is_active` means active, a UTF-8 BOM is ignored and rows with the wrong number of CSV
+columns are reported.
+
 Sample `redirects.csv`:
 ```csv
 from_url,to_url,redirect_code
@@ -177,7 +207,10 @@ Clean up old missing URL records from the database:
 
 ```bash
 php artisan redirect:prune-missing --days=30
+php artisan redirect:prune-missing --max=5000   # also trim to a maximum row count
 ```
+
+Without `--max` the `max_missing_urls` config value is used.
 
 ---
 
@@ -231,5 +264,5 @@ See [CHANGELOG.md](CHANGELOG.md) for full version history.
 
 ## License
 
-MIT © [Özkan Özcan — Özcan Teknoloji](https://ozcanyazilim.com.tr)  
+MIT © [Özkan Özcan - Özcan Teknoloji](https://ozcanyazilim.com.tr)  
 See [LICENSE](LICENSE) for details.

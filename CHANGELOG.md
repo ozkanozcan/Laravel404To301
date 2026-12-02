@@ -7,7 +7,20 @@ This project adheres to [Semantic Versioning](https://semver.org/) and
 
 ---
 
-## [Unreleased]
+## [1.2.0] - 2026-12-02
+
+### Added
+- `fixtures/redirects.json`, a test file shared with the Rust crate `laravel-404to301` (`tests/FixturesTest.php`).
+- `InvalidRedirectException::kind()`, `RedirectRules::validateSource()`, `validateRule()`, `isCircular()`,
+  `requestPath()` and `isIgnored()`, and `Support\RedirectImporter` (the parser behind `redirect:sync`).
+
+### Fixed
+- A `from_url` must start with `/`, have no query string or fragment and no control characters on every save, not
+  only in `redirect:sync` (such a rule could never match a request).
+- `redirect:sync` treats a header row without any name as a missing header.
+- `redirect:sync` treats an empty JSON object (`{}`) as invalid instead of as an empty list, and JSON values that are
+  arrays or objects count as absent.
+- The `invalid_code` language strings list all five allowed codes (301, 302, 303, 307, 308).
 
 ---
 

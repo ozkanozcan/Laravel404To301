@@ -4,9 +4,11 @@ namespace OzkanOzcan\Laravel404To301\Console;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use OzkanOzcan\Laravel404To301\Exceptions\InvalidImportFileException;
 use OzkanOzcan\Laravel404To301\Exceptions\InvalidRedirectException;
 use OzkanOzcan\Laravel404To301\Models\Redirect;
 use OzkanOzcan\Laravel404To301\Services\RedirectService;
+use OzkanOzcan\Laravel404To301\Support\RedirectImporter;
 use OzkanOzcan\Laravel404To301\Support\RedirectRules;
 
 class SyncRedirectsCommand extends Command
@@ -44,23 +46,10 @@ class SyncRedirectsCommand extends Command
             return self::FAILURE;
         }
 
-        // A UTF-8 byte order mark would end up in the first header name / break json_decode
-        $content = preg_replace('/^\xEF\xBB\xBF/', '', $content);
-
         try {
-            $rows = match ($extension) {
-                'json'  => $this->parseJson($content),
-                'csv'   => $this->parseCsv($content),
-                default => null,
-            };
-        } catch (\InvalidArgumentException $e) {
+            $rows = RedirectImporter::parse($extension, $content, (int) config('redirect404.default_code', 301));
+        } catch (InvalidImportFileException $e) {
             $this->components->error($e->getMessage());
-
-            return self::FAILURE;
-        }
-
-        if ($rows === null) {
-            $this->components->error("Unsupported file type [{$extension}]. Use .csv or .json");
 
             return self::FAILURE;
         }
@@ -73,17 +62,13 @@ class SyncRedirectsCommand extends Command
         $errors = [];
 
         foreach ($rows as $number => $row) {
-            if (is_string($row)) {
-                $errors[$number] = $row;
+            if ($row instanceof InvalidRedirectException) {
+                $errors[$number] = $row->getMessage();
 
                 continue;
             }
 
-            try {
-                $valid[$number] = $this->buildRule($row);
-            } catch (InvalidRedirectException|\InvalidArgumentException $e) {
-                $errors[$number] = $e->getMessage();
-            }
+            $valid[$number] = $row;
         }
 
         // Pass 2: loop detection against stored rules and the other rows of the file
@@ -163,192 +148,5 @@ class SyncRedirectsCommand extends Command
         }
 
         return self::SUCCESS;
-    }
-
-    /**
-     * Validate one row and normalize its values.
-     *
-     * @param  array<string, mixed>  $row
-     * @return array{from_url: string, to_url: string, redirect_code: int, is_active: bool, note: string|null}
-     *
-     * @throws InvalidRedirectException|\InvalidArgumentException
-     */
-    protected function buildRule(array $row): array
-    {
-        $from = $row['from_url'] ?? null;
-        $to   = $row['to_url'] ?? null;
-
-        if (! is_string($from) || trim($from) === '') {
-            throw InvalidRedirectException::missingField('from_url');
-        }
-
-        if (! is_string($to) || trim($to) === '') {
-            throw InvalidRedirectException::missingField('to_url');
-        }
-
-        $from = trim($from);
-        $to   = trim($to);
-
-        if (! str_starts_with($from, '/')) {
-            throw new \InvalidArgumentException('The from_url field must start with /.');
-        }
-
-        if (str_contains($from, '?') || str_contains($from, '#')) {
-            throw new \InvalidArgumentException(
-                'The from_url field must not contain a query string or fragment (requests are matched by path only).'
-            );
-        }
-
-        RedirectRules::validateSourceLength($from);
-        RedirectRules::validateTarget($to);
-
-        $code = $this->parseCode($row['redirect_code'] ?? null);
-        RedirectRules::validateCode($code);
-
-        $note = $row['note'] ?? null;
-        $note = is_scalar($note) ? trim((string) $note) : '';
-
-        if (mb_strlen($note) > RedirectRules::MAX_COLUMN_LENGTH) {
-            throw InvalidRedirectException::tooLong('note', RedirectRules::MAX_COLUMN_LENGTH);
-        }
-
-        return [
-            'from_url'      => $from,
-            'to_url'        => $to,
-            'redirect_code' => $code,
-            'is_active'     => $this->parseActive($row['is_active'] ?? null),
-            'note'          => $note === '' ? null : $note,
-        ];
-    }
-
-    /**
-     * A missing or blank redirect_code falls back to the configured default (301).
-     */
-    protected function parseCode(mixed $value): int
-    {
-        if (is_string($value)) {
-            $value = trim($value);
-        }
-
-        if ($value === null || $value === '') {
-            return (int) config('redirect404.default_code', 301);
-        }
-
-        $code = filter_var($value, FILTER_VALIDATE_INT);
-
-        if ($code === false) {
-            throw new \InvalidArgumentException('The redirect_code field must be an integer.');
-        }
-
-        return $code;
-    }
-
-    /**
-     * A missing or blank is_active means active.
-     */
-    protected function parseActive(mixed $value): bool
-    {
-        if ($value === null) {
-            return true;
-        }
-
-        if (is_bool($value)) {
-            return $value;
-        }
-
-        if (is_int($value) && in_array($value, [0, 1], true)) {
-            return $value === 1;
-        }
-
-        if (is_string($value)) {
-            $value = strtolower(trim($value));
-
-            if ($value === '' || in_array($value, ['true', '1', 'yes', 'on'], true)) {
-                return true;
-            }
-
-            if (in_array($value, ['false', '0', 'no', 'off'], true)) {
-                return false;
-            }
-        }
-
-        throw new \InvalidArgumentException('The is_active field must be true/false, 1/0, yes/no or on/off.');
-    }
-
-    /**
-     * Rows are returned keyed by their 1-based data row number. A row that cannot be read is a string
-     * (the error message).
-     *
-     * @return array<int, array<string, mixed>|string>
-     *
-     * @throws \InvalidArgumentException
-     */
-    protected function parseJson(string $content): array
-    {
-        $data = json_decode($content, true);
-
-        if (! is_array($data) || ($data !== [] && ! array_is_list($data))) {
-            throw new \InvalidArgumentException('Invalid JSON structure. Expected an array of objects.');
-        }
-
-        $rows = [];
-
-        foreach (array_values($data) as $index => $row) {
-            $rows[$index + 1] = (is_array($row) && ! array_is_list($row))
-                ? $row
-                : 'Row is not a JSON object.';
-        }
-
-        return $rows;
-    }
-
-    /**
-     * @return array<int, array<string, mixed>|string>
-     *
-     * @throws \InvalidArgumentException
-     */
-    protected function parseCsv(string $content): array
-    {
-        $handle = fopen('php://temp', 'r+');
-        fwrite($handle, $content);
-        rewind($handle);
-
-        $headers = fgetcsv($handle);
-
-        if (! $headers || $headers === [null]) {
-            fclose($handle);
-
-            throw new \InvalidArgumentException('The CSV file has no header row.');
-        }
-
-        $headers = array_map(fn ($h) => trim((string) $h), $headers);
-
-        $rows   = [];
-        $number = 0;
-
-        while (($row = fgetcsv($handle)) !== false) {
-            // Blank line
-            if ($row === [null]) {
-                continue;
-            }
-
-            $number++;
-
-            if (count($row) !== count($headers)) {
-                $rows[$number] = sprintf(
-                    'Expected %d column(s), found %d.',
-                    count($headers),
-                    count($row)
-                );
-
-                continue;
-            }
-
-            $rows[$number] = array_combine($headers, array_map(fn ($v) => trim((string) $v), $row));
-        }
-
-        fclose($handle);
-
-        return $rows;
     }
 }

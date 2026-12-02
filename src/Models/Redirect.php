@@ -81,7 +81,7 @@ class Redirect extends Model
         $from = (string) $this->from_url;
         $to   = (string) $this->to_url;
 
-        RedirectRules::validateSourceLength($from);
+        RedirectRules::validateSource($from);
         RedirectRules::validateTarget($to);
 
         if ($this->redirect_code !== null) {

@@ -45,7 +45,7 @@ class Handle404Redirect
             return $response;
         }
 
-        $path = '/' . ltrim($request->getPathInfo(), '/');
+        $path = RedirectRules::requestPath($request->getPathInfo());
 
         // Skip ignored patterns (static assets, robots.txt, etc.)
         if ($this->isIgnored($path)) {
@@ -78,17 +78,6 @@ class Handle404Redirect
      */
     protected function isIgnored(string $path): bool
     {
-        $patterns = config('redirect404.ignore_patterns', []);
-
-        // Case-insensitive: /Logo.PNG matches *.png
-        $path = mb_strtolower($path);
-
-        foreach ($patterns as $pattern) {
-            if (fnmatch(mb_strtolower((string) $pattern), $path)) {
-                return true;
-            }
-        }
-
-        return false;
+        return RedirectRules::isIgnored($path, (array) config('redirect404.ignore_patterns', []));
     }
 }

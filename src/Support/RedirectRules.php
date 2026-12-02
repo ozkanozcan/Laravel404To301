@@ -81,6 +81,60 @@ final class RedirectRules
     }
 
     /**
+     * A from_url must be a path that a request can match: non-empty, at most 255 characters, starting with "/",
+     * without a query string or fragment (requests are matched by path only) and without control characters.
+     *
+     * @throws InvalidRedirectException
+     */
+    public static function validateSource(string $from): void
+    {
+        self::validateSourceLength($from);
+
+        if (! str_starts_with($from, '/')) {
+            throw InvalidRedirectException::invalidSource('The from_url field must start with /.');
+        }
+
+        if (str_contains($from, '?') || str_contains($from, '#')) {
+            throw InvalidRedirectException::invalidSource(
+                'The from_url field must not contain a query string or fragment (requests are matched by path only).'
+            );
+        }
+
+        if (preg_match('/\p{Cc}/u', $from) !== 0) {
+            throw InvalidRedirectException::invalidSource('The from_url field must not contain control characters.');
+        }
+    }
+
+    /**
+     * Whether a rule would redirect a path to itself (compared with trailing slash, query string and fragment
+     * ignored).
+     */
+    public static function isCircular(string $from, string $to): bool
+    {
+        $target = self::targetPath($to);
+
+        return $target !== null && $target === self::normalizePath($from);
+    }
+
+    /**
+     * The static checks of a rule, in order: source, target, circular, code. Loops across rules need the
+     * database and are checked by RedirectService::assertNoLoop().
+     *
+     * @throws InvalidRedirectException
+     */
+    public static function validateRule(string $from, string $to, int $code): void
+    {
+        self::validateSource($from);
+        self::validateTarget($to);
+
+        if (self::isCircular($from, $to)) {
+            throw InvalidRedirectException::circular($from);
+        }
+
+        self::validateCode($code);
+    }
+
+    /**
      * @throws InvalidRedirectException
      */
     public static function validateCode(int $code): void
@@ -88,6 +142,32 @@ final class RedirectRules
         if (! self::isValidCode($code)) {
             throw InvalidRedirectException::invalidCode($code);
         }
+    }
+
+    /**
+     * The path of a request as the rules see it: exactly one leading slash, however many the request had.
+     */
+    public static function requestPath(string $pathInfo): string
+    {
+        return '/' . ltrim($pathInfo, '/');
+    }
+
+    /**
+     * Whether a path matches one of the fnmatch() glob patterns, ignoring letter case.
+     *
+     * @param  array<int, string>  $patterns
+     */
+    public static function isIgnored(string $path, array $patterns): bool
+    {
+        $path = mb_strtolower($path);
+
+        foreach ($patterns as $pattern) {
+            if (fnmatch(mb_strtolower((string) $pattern), $path)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

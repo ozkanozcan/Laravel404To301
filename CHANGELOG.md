@@ -7,7 +7,7 @@ This project adheres to [Semantic Versioning](https://semver.org/) and
 
 ---
 
-## [Unreleased]
+## [1.2.0] - 2026-12-02
 
 ### Added
 - `fixtures/redirects.json`, a test file shared with the Rust crate `laravel-404to301` (`tests/FixturesTest.php`).

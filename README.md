@@ -245,6 +245,20 @@ composer install
 vendor/bin/phpunit
 ```
 
+This package and its Rust counterpart, the crate [`laravel-404to301`](https://github.com/ozkanozcan/laravel-404to301-rust),
+share one language-neutral test file, `fixtures/redirects.json` (byte-identical in both repositories), and both test
+suites run it (`tests/FixturesTest.php` here, `tests/fixtures.rs` there). It covers path normalization, target and
+source validation, status codes, loop detection, ignore patterns, which requests the middleware handles, stored value
+lengths and the `redirect:sync` parsing and all-or-nothing import. Change behavior in both packages or not at all.
+
+Differences the fixture leaves out on purpose:
+
+- A repeated 404 without a referer or user agent overwrites the stored values with nothing; the Rust crate keeps them.
+- A missing path longer than 255 characters is stored cut to 255 characters; the Rust crate does not store it.
+- The model also checks loops across rules on save; the Rust model hooks check a rule on its own (loops are checked
+  by the service and by `redirect:sync`).
+- A relative target is sent as an absolute URL on the request's host; the Rust crate sends the path.
+
 ---
 
 ## Changelog
